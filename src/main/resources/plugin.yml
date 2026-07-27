@@ -1,0 +1,34 @@
+name: BookRegistry
+version: '1.0.0'
+main: com.example.bookregistry.BookRegistryPlugin
+api-version: '1.21'
+author: dev
+description: 署名済みの本を登録し、保存・配布するプラグインです。
+
+commands:
+  bookregister:
+    description: 手に持っている署名済みの本を登録します。
+    usage: /bookregister <名前>
+  bookgive:
+    description: 登録済みの本をオンラインプレイヤーへ配布します。
+    usage: /bookgive <プレイヤー名|@p> <名前>
+  booklist:
+    description: 登録済みの本一覧を表示します。
+    usage: /booklist
+  bookremove:
+    description: 登録済みの本を削除します。
+    usage: /bookremove <名前>
+
+permissions:
+  bookregistry.register:
+    description: /bookregister の使用権限
+    default: op
+  bookregistry.give:
+    description: /bookgive の使用権限
+    default: op
+  bookregistry.list:
+    description: /booklist の使用権限
+    default: op
+  bookregistry.remove:
+    description: /bookremove の使用権限
+    default: op
