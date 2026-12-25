@@ -18,7 +18,13 @@ public final class BookRegistryPlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        bookManager = new BookManager(this);
+        try {
+            bookManager = new BookManager(this);
+        } catch (IllegalStateException exception) {
+            getLogger().log(java.util.logging.Level.SEVERE, exception.getMessage(), exception);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
 
         registerCommand("bookregister", new BookRegisterCommand(bookManager));
         registerCommand("bookgive", new BookGiveCommand(bookManager));

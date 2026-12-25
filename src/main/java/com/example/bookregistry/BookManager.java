@@ -3,6 +3,7 @@ package com.example.bookregistry;
 import com.example.bookregistry.model.StoredBook;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
@@ -45,15 +46,10 @@ public final class BookManager {
      * データフォルダーとbooks.ymlを準備して読み込みます。
      */
     public synchronized void load() {
-        if (!plugin.getDataFolder().exists() && !plugin.getDataFolder().mkdirs()) {
-            plugin.getLogger().warning("プラグインデータフォルダーを作成できませんでした。");
-        }
-
-        booksConfig = YamlConfiguration.loadConfiguration(booksFile);
-
-        if (!booksConfig.isConfigurationSection(ROOT)) {
-            booksConfig.createSection(ROOT);
-            saveCurrentConfig();
+        try {
+            booksConfig = BookDataFile.load(booksFile.toPath());
+        } catch (IOException | InvalidConfigurationException exception) {
+            throw new IllegalStateException("books.ymlの読み込みに失敗しました。元のファイルは変更しません。", exception);
         }
     }
 
@@ -64,7 +60,7 @@ public final class BookManager {
         String title = meta.getTitle();
         String author = meta.getAuthor();
 
-        if (title == null || author == null) {
+        if (!isValidBookName(requestedName) || title == null || author == null) {
             return SaveResult.FAILED;
         }
 
@@ -73,16 +69,11 @@ public final class BookManager {
         String storedName = existingName != null ? existingName : requestedName;
         String path = ROOT + "." + storedName;
 
-        booksConfig.set(path + ".title", title);
-        booksConfig.set(path + ".author", author);
-
-        // ページは変換せずList<String>のまま保存します。
-        // YAMLが§などの色コード、改行、日本語、特殊文字を適切にエスケープします。
-        booksConfig.set(path + ".pages", new ArrayList<>(meta.getPages()));
-
-        if (!saveCurrentConfig()) {
-            // 保存失敗時はディスク上の状態へ戻し、中途半端なメモリ状態を残しません。
-            booksConfig = YamlConfiguration.loadConfiguration(booksFile);
+        if (!saveChange(candidate -> {
+            candidate.set(path + ".title", title);
+            candidate.set(path + ".author", author);
+            candidate.set(path + ".pages", new ArrayList<>(meta.getPages()));
+        })) {
             return SaveResult.FAILED;
         }
 
@@ -146,14 +137,7 @@ public final class BookManager {
             return false;
         }
 
-        booksConfig.set(ROOT + "." + storedName.get(), null);
-
-        if (!saveCurrentConfig()) {
-            booksConfig = YamlConfiguration.loadConfiguration(booksFile);
-            return false;
-        }
-
-        return true;
+        return saveChange(candidate -> candidate.set(ROOT + "." + storedName.get(), null));
     }
 
     /**
@@ -193,13 +177,16 @@ public final class BookManager {
                 .findFirst();
     }
 
-    private boolean saveCurrentConfig() {
+    private boolean saveChange(java.util.function.Consumer<YamlConfiguration> change) {
         try {
-            booksConfig.save(booksFile);
+            YamlConfiguration candidate = new YamlConfiguration();
+            candidate.loadFromString(booksConfig.saveToString());
+            change.accept(candidate);
+            BookDataFile.save(booksFile.toPath(), candidate);
+            booksConfig = candidate;
             return true;
-        } catch (IOException exception) {
-            plugin.getLogger().severe("books.ymlの保存に失敗しました: " + exception.getMessage());
-            exception.printStackTrace();
+        } catch (IOException | InvalidConfigurationException exception) {
+            plugin.getLogger().log(java.util.logging.Level.SEVERE, "books.ymlの保存に失敗しました。", exception);
             return false;
         }
     }
